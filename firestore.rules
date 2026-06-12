@@ -1,0 +1,295 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Root default-deny catch-all gate
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- REUSABLE HELPER FUNCTIONS ---
+    
+    // Core check if user is signed in
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Verify email is verified from auth provider
+    function isEmailVerified() {
+      return isSignedIn() && (request.auth.token.email_verified == true);
+    }
+
+    // Checks that an ID is of reasonable length and contains alphanumeric/hyphens/underscores
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Safely compare fields that could be null, undefined, empty string, empty list, or zero
+    function isEquivalent(val1, val2) {
+      return val1 == val2 || (
+        (val1 == null || (val1 is string && val1 == '') || (val1 is list && val1.size() == 0) || (val1 is number && val1 == 0)) &&
+        (val2 == null || (val2 is string && val2 == '') || (val2 is list && val2.size() == 0) || (val2 is number && val2 == 0))
+      );
+    }
+
+    // Shortcuts for convenience
+    function incoming() {
+      return request.resource.data;
+    }
+    
+    function existing() {
+      return resource.data;
+    }
+
+    // Fetches security user record from Firestore securely
+    function getUserRecord() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // Helper checks for approved roles
+    function isApprovedUser() {
+      return isSignedIn() && 
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+             getUserRecord().isActive == true && 
+             getUserRecord().role != 'pending';
+    }
+
+    function hasRole(roleName) {
+      return isApprovedUser() && getUserRecord().role == roleName;
+    }
+
+    function isAdmin() {
+      return hasRole('admin');
+    }
+
+    // Quantity Surveyor
+    function isQS() {
+      return hasRole('qs');
+    }
+
+    // Accountant
+    function isAccountant() {
+      return hasRole('accountant');
+    }
+
+    // Director
+    function isDirector() {
+      return hasRole('director');
+    }
+
+    // --- ENTITY SCHEMA VALIDATION FUNCTIONS ---
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['userId', 'displayName', 'email', 'role', 'isActive']) &&
+             data.keys().size() <= 10 &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 200 &&
+             data.email is string && data.email.size() > 0 && data.email.size() <= 256 &&
+             data.role is string && (data.role in ['pending', 'admin', 'qs', 'accountant', 'director']) &&
+             data.isActive is bool;
+    }
+
+    function isValidUsernameMapping(username, data) {
+      return data.keys().hasAll(['username', 'email', 'userId']) &&
+             data.keys().size() <= 4 &&
+             data.username == username &&
+             data.username is string && data.username.size() >= 3 && data.username.size() <= 64 &&
+             data.email is string && data.email.size() > 0 && data.email.size() <= 256 &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['projectId', 'projectName']) &&
+             data.projectId is string && data.projectId.size() <= 128 &&
+             data.projectName is string && data.projectName.size() > 0 && data.projectName.size() <= 250;
+    }
+
+    function isValidContract(data) {
+      return data.keys().hasAll(['contractId', 'contractNo', 'contractName', 'projectId', 'baseValue']) &&
+             data.contractId is string && data.contractId.size() <= 128 &&
+             data.contractNo is string && data.contractNo.size() > 0 && data.contractNo.size() <= 100 &&
+             data.contractName is string && data.contractName.size() > 0 && data.contractName.size() <= 300 &&
+             data.projectId is string && data.projectId.size() <= 128 &&
+             data.baseValue is number && data.baseValue >= 0;
+    }
+
+    function isValidPaymentStage(data) {
+      return data.keys().hasAll(['stageId', 'contractId', 'type', 'stageName', 'percentage', 'expectedAmount']) &&
+             data.stageId is string && data.stageId.size() <= 128 &&
+             data.contractId is string && data.contractId.size() <= 128 &&
+             data.type is string && (data.type in ['advance', 'milestone', 'settlement', 'boq']) &&
+             data.stageName is string && data.stageName.size() > 0 && data.stageName.size() <= 200 &&
+             data.percentage is number && data.percentage >= 0 && data.percentage <= 100 &&
+             data.expectedAmount is number && data.expectedAmount >= 0;
+    }
+
+    function isValidContractNote(data) {
+      return data.keys().hasAll(['contractId', 'content', 'updatedAt']) &&
+             data.contractId is string && data.contractId.size() <= 128 &&
+             data.content is string && data.content.size() <= 5000 &&
+             data.updatedAt is timestamp;
+    }
+
+
+    // --- COLLECTIONS SECURITY BLOCKS ---
+
+    // 1. Users collection
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin() || isApprovedUser());
+      allow list: if isSignedIn() && (isAdmin() || isApprovedUser());
+      
+      // Creating user profiles (signed-up users are initially pending & disabled)
+      allow create: if isSignedIn() && 
+                    request.auth.uid == userId && 
+                    isValidUser(incoming()) &&
+                    incoming().userId == request.auth.uid && (
+                      (incoming().role == 'pending' && incoming().isActive == false) ||
+                      (incoming().role == 'admin' && incoming().isActive == true && (incoming().email.lower() == 'lequangluong5996@gmail.com' || incoming().email.lower() == 'admin@kisu.vn')) ||
+                      (incoming().role == 'qs' && incoming().isActive == true && (incoming().email.lower().matches('^luong\\.qs.*') || incoming().email.lower() == 'qs@kisu.vn')) ||
+                      (incoming().role == 'accountant' && incoming().isActive == true && (incoming().email.lower().matches('^thao\\.ketoan.*') || incoming().email.lower() == 'accountant@kisu.vn')) ||
+                      (incoming().role == 'director' && incoming().isActive == true && (incoming().email.lower().matches('^director.*') || incoming().email.lower() == 'director@kisu.vn'))
+                    );
+                    
+      // Only Admin can update roles or is_active fields.
+      // Normal users can update their displayName or other non-sensitive profile info but NOT role/isActive.
+      allow update: if isSignedIn() && (
+        isAdmin() || (
+          request.auth.uid == userId && 
+          incoming().role == existing().role && 
+          incoming().isActive == existing().isActive && 
+          isValidUser(incoming())
+        )
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // Public username lookup for username/password login. This exposes only the
+    // email mapped to a known username, not the private user profile list.
+    match /usernames/{username} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isSignedIn() &&
+                    request.auth.uid == incoming().userId &&
+                    request.auth.token.email.lower() == incoming().email.lower() &&
+                    isValidUsernameMapping(username, incoming());
+      allow update, delete: if isSignedIn() && isAdmin();
+    }
+
+    // Approved users can read shared Drive configuration to create contract folders/files.
+    // Only admins can update the credentials.
+    match /configs/{configId} {
+      allow read: if isApprovedUser();
+      allow write: if isAdmin();
+    }
+
+    // 2. Projects collection
+    match /projects/{projectId} {
+      allow read: if isApprovedUser();
+      
+      allow create: if isValidId(projectId) && 
+                    (isAdmin() || isQS()) && 
+                    isValidProject(incoming());
+                    
+      allow update: if isValidId(projectId) && 
+                    (isAdmin() || isQS()) && 
+                    isValidProject(incoming());
+                    
+      allow delete: if isAdmin();
+    }
+
+    // 3. Contracts collection
+    match /contracts/{contractId} {
+      allow read: if isApprovedUser();
+      
+      allow create: if isValidId(contractId) && 
+                    (isAdmin() || isQS()) && 
+                    isValidContract(incoming()) &&
+                    exists(/databases/$(database)/documents/projects/$(incoming().projectId));
+                    
+      allow update: if isValidId(contractId) && 
+                    (isAdmin() || isQS()) && 
+                    isValidContract(incoming()) &&
+                    incoming().projectId == existing().projectId; // Project association immutable
+                    
+      allow delete: if isAdmin();
+
+      // Subcollection: Payment stages
+      match /stages/{stageId} {
+        // Enforce Master Gate (Relational check of Parent contract existence)
+        allow get, list: if isApprovedUser();
+        
+        allow create: if isValidId(stageId) && 
+                      (isAdmin() || isQS()) && 
+                      isValidPaymentStage(incoming()) &&
+                      incoming().contractId == contractId;
+                      
+        allow update: if isValidId(stageId) && (
+          isAdmin() || 
+          // QS updating QS-managed technical files and approvals
+          (isQS() && 
+           isValidPaymentStage(incoming()) && 
+           incoming().contractId == existing().contractId &&
+           // Protect fields owned by Accountant
+           isEquivalent(incoming().get('invoiceNo', null), existing().get('invoiceNo', null)) &&
+           isEquivalent(incoming().get('invoiceDate', null), existing().get('invoiceDate', null)) &&
+           isEquivalent(incoming().get('invoiceValue', null), existing().get('invoiceValue', null)) &&
+           isEquivalent(incoming().get('cashReceipts', null), existing().get('cashReceipts', null)) &&
+           isEquivalent(incoming().get('actualAmount', null), existing().get('actualAmount', null)) &&
+           isEquivalent(incoming().get('receivedDate', null), existing().get('receivedDate', null)) &&
+           isEquivalent(incoming().get('advanceMethod', null), existing().get('advanceMethod', null)) &&
+           isEquivalent(incoming().get('advanceBankName', null), existing().get('advanceBankName', null)) &&
+           isEquivalent(incoming().get('advanceGuaranteeNo', null), existing().get('advanceGuaranteeNo', null)) &&
+           isEquivalent(incoming().get('advanceGuaranteeIssuedDate', null), existing().get('advanceGuaranteeIssuedDate', null)) &&
+           isEquivalent(incoming().get('advanceGuaranteeExpiryDate', null), existing().get('advanceGuaranteeExpiryDate', null)) &&
+           isEquivalent(incoming().get('advanceGuaranteeValue', null), existing().get('advanceGuaranteeValue', null)) &&
+           isEquivalent(incoming().get('advanceOwnerPaidBankDate', null), existing().get('advanceOwnerPaidBankDate', null)) &&
+           isEquivalent(incoming().get('advanceBankReleasedDate', null), existing().get('advanceBankReleasedDate', null)) &&
+           isEquivalent(incoming().get('advanceDirectReceivedDate', null), existing().get('advanceDirectReceivedDate', null))) ||
+          // Accountant updating accounting details (no touch to status, stage expectations)
+          (isAccountant() && 
+           isValidPaymentStage(incoming()) && 
+           incoming().contractId == existing().contractId &&
+           // Protect fields owned by QS
+           isEquivalent(incoming().get('stageName', null), existing().get('stageName', null)) &&
+           isEquivalent(incoming().get('percentage', null), existing().get('percentage', null)) &&
+           isEquivalent(incoming().get('expectedAmount', null), existing().get('expectedAmount', null)) &&
+           isEquivalent(incoming().get('status', null), existing().get('status', null)) &&
+           isEquivalent(incoming().get('completedDate', null), existing().get('completedDate', null)) &&
+           isEquivalent(incoming().get('cumulativeAmount', null), existing().get('cumulativeAmount', null)) &&
+           isEquivalent(incoming().get('settlementFinalValue', null), existing().get('settlementFinalValue', null)) &&
+           isEquivalent(incoming().get('settlementProposedPayment', null), existing().get('settlementProposedPayment', null)) &&
+           isEquivalent(incoming().get('settlementWarrantyValue', null), existing().get('settlementWarrantyValue', null)) &&
+           isEquivalent(incoming().get('settlementWarrantyExpiryDate', null), existing().get('settlementWarrantyExpiryDate', null)) &&
+           isEquivalent(incoming().get('fileDriveId', null), existing().get('fileDriveId', null)) &&
+           isEquivalent(incoming().get('fileName', null), existing().get('fileName', null)) &&
+           isEquivalent(incoming().get('fileViewUrl', null), existing().get('fileViewUrl', null)))
+        );
+        
+        allow delete: if isAdmin() || isQS();
+      }
+
+      // Subcollection: Notes
+      match /notes/{noteId} {
+        allow read: if isApprovedUser();
+        
+        // Directors cannot add/update notes. Only Admin, QS, Accountant can.
+        allow create: if isValidId(noteId) && 
+                      (isAdmin() || isQS() || isAccountant()) && 
+                      isValidContractNote(incoming()) &&
+                      incoming().contractId == contractId &&
+                      incoming().updatedBy == request.auth.uid &&
+                      incoming().updatedAt == request.time;
+                      
+        allow update: if isValidId(noteId) && 
+                      (isAdmin() || isQS() || isAccountant()) && 
+                      isValidContractNote(incoming()) &&
+                      incoming().contractId == existing().contractId &&
+                      incoming().updatedBy == request.auth.uid &&
+                      incoming().updatedAt == request.time;
+                      
+        allow delete: if isAdmin();
+      }
+    }
+  }
+}

@@ -1,0 +1,259 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Thông tin tài khoản người dùng và vai trò phân quyền",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID duy nhất từ Firebase Authentication"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Họ và tên người dùng"
+        },
+        "email": {
+          "type": "string",
+          "description": "Địa chỉ email"
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Số điện thoại"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["pending", "admin", "qs", "accountant", "director"],
+          "description": "Vai trò trong hệ thống (admin, qs, accountant, director, pending)"
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Trạng thái kích hoạt tài khoản"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Thời gian tạo tài khoản"
+        }
+      },
+      "required": ["userId", "displayName", "email", "role", "isActive"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Thông tin dự án xây dựng",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "description": "ID duy nhất của dự án"
+        },
+        "projectName": {
+          "type": "string",
+          "description": "Tên dự án"
+        },
+        "location": {
+          "type": "string",
+          "description": "Địa điểm thực hiện dự án"
+        },
+        "status": {
+          "type": "string",
+          "description": "Trạng thái dự án"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["projectId", "projectName"]
+    },
+    "Contract": {
+      "title": "Contract",
+      "description": "Hợp đồng chính và thông số tổng hợp",
+      "type": "object",
+      "properties": {
+        "contractId": {
+          "type": "string"
+        },
+        "contractNo": {
+          "type": "string",
+          "description": "Số hợp đồng (ví dụ: TH-NT/2026/Gói Cải tạo...)"
+        },
+        "contractName": {
+          "type": "string",
+          "description": "Tên gói thầu / hợp đồng"
+        },
+        "projectId": {
+          "type": "string",
+          "description": "ID dự án liên kết"
+        },
+        "projectName": {
+          "type": "string",
+          "description": "Tên dự án hiển thị"
+        },
+        "signDate": {
+          "type": "string",
+          "format": "date"
+        },
+        "category": {
+          "type": "string",
+          "description": "Hạng mục công trình"
+        },
+        "baseValue": {
+          "type": "number",
+          "description": "Giá trị hợp đồng gốc (VND)"
+        },
+        "addendaValue": {
+          "type": "number",
+          "description": "Tổng giá trị phụ lục hợp đồng (VND)"
+        },
+        "advanceTotal": {
+          "type": "number",
+          "description": "Tổng tiền tạm ứng dự kiến/đã duyệt"
+        },
+        "paidTotal": {
+          "type": "number",
+          "description": "Tổng tiền đã thanh toán thực tế"
+        },
+        "settledValue": {
+          "type": "number",
+          "description": "Giá trị quyết toán cuối cùng"
+        },
+        "clientName": {
+          "type": "string",
+          "description": "Chủ đầu tư (Bên A)"
+        },
+        "contractorA": {
+          "type": "string",
+          "description": "Bên giao thầu (Bên B)"
+        },
+        "contractorB": {
+          "type": "string",
+          "description": "Bên nhận thầu (Bên C)"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["đang thực hiện", "hoàn thành"],
+          "description": "Trạng thái hợp đồng"
+        },
+        "warrantyDuration": {
+          "type": "string",
+          "description": "Hạn bảo hành công trình"
+        },
+        "warrantyGuarantee": {
+          "type": "number",
+          "description": "Giá trị bảo lãnh bảo hành KTBH"
+        }
+      },
+      "required": ["contractId", "contractNo", "contractName", "projectId", "baseValue"]
+    },
+    "PaymentStage": {
+      "title": "PaymentStage",
+      "description": "Thông tin chi tiết các đợt tạm ứng, thanh toán, quyết toán",
+      "type": "object",
+      "properties": {
+        "stageId": {
+          "type": "string"
+        },
+        "contractId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["advance", "milestone", "settlement"],
+          "description": "Loại thanh toán: tạm ứng, thanh toán đợt, quyết toán"
+        },
+        "stageName": {
+          "type": "string",
+          "description": "Tên đợt ví dụ: Tạm ứng đợt 1, Nghiệm thu đợt 2"
+        },
+        "percentage": {
+          "type": "number",
+          "description": "Tỷ lệ % của đợt thanh toán"
+        },
+        "expectedAmount": {
+          "type": "number",
+          "description": "Số tiền dự kiến thanh toán (VND)"
+        },
+        "actualAmount": {
+          "type": "number",
+          "description": "Số tiền thực tế nhận về (Kế toán cập nhật)"
+        },
+        "status": {
+          "type": "string",
+          "description": "Trạng thái duyệt hồ sơ kỹ thuật (QS cập nhật)"
+        },
+        "invoiceNo": {
+          "type": "string",
+          "description": "Số hóa đơn VAT đã xuất"
+        },
+        "receivedDate": {
+          "type": "string",
+          "format": "date",
+          "description": "Ngày nhận tiền thực tế (Kế toán cập nhật)"
+        },
+        "fileDriveId": {
+          "type": "string",
+          "description": "ID tệp tin trên Google Drive"
+        },
+        "fileName": {
+          "type": "string",
+          "description": "Tên file đính kèm"
+        },
+        "fileViewUrl": {
+          "type": "string",
+          "description": "Link xem tệp nhanh"
+        }
+      },
+      "required": ["stageId", "contractId", "type", "stageName", "percentage", "expectedAmount"]
+    },
+    "ContractNote": {
+      "title": "ContractNote",
+      "description": "Ghi chú hợp đồng",
+      "type": "object",
+      "properties": {
+        "contractId": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string",
+          "description": "Nội dung ghi chú"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID người cập nhật ghi chú"
+        },
+        "updatedByName": {
+          "type": "string",
+          "description": "Tên người cập nhật ghi chú"
+        }
+      },
+      "required": ["contractId", "content", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Bộ lưu trữ hồ sơ phân quyền người dùng"
+    },
+    "/projects/{projectId}": {
+      "schema": "Project",
+      "description": "Bộ lưu trữ các dự án lớn"
+    },
+    "/contracts/{contractId}": {
+      "schema": "Contract",
+      "description": "Hồ sơ hợp đồng"
+    },
+    "/contracts/{contractId}/stages/{stageId}": {
+      "schema": "PaymentStage",
+      "description": "Các giai đoạn tạm ứng, thanh toán, quyết toán của hợp đồng"
+    },
+    "/contracts/{contractId}/notes/current": {
+      "schema": "ContractNote",
+      "description": "Ghi chú hợp đồng (gần nhất / hiện tại)"
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Contract & Project Tracker",
+  "description": "Hệ thống Quản lý Tài liệu Kỹ thuật, Hợp đồng & Tiến độ Dự án tích hợp Firebase & Google Drive",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

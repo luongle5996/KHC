@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>My Google AI Studio App</title>
+    <script id="global-shim">
+      (function() {
+        if (typeof window !== 'undefined') {
+          // Function to make properties writable with a custom setter to avoid read-only errors
+          function makeWritable(obj, prop) {
+            try {
+              if (!obj) return;
+              const desc = Object.getOwnPropertyDescriptor(obj, prop);
+              if (desc && !desc.configurable) {
+                return; // Non-configurable owns cannot be redefined directly
+              }
+              let currentValue = obj[prop];
+              Object.defineProperty(obj, prop, {
+                get() {
+                  return currentValue;
+                },
+                set(value) {
+                  currentValue = value;
+                },
+                configurable: true,
+                enumerable: true
+              });
+            } catch (e) {
+              // Ignore safe errors
+            }
+          }
+
+          // Make critical fetch-related properties writable on window, globalThis, self, and Window.prototype
+          const targets = [window];
+          if (typeof globalThis !== 'undefined') targets.push(globalThis);
+          if (typeof self !== 'undefined') targets.push(self);
+          if (typeof Window !== 'undefined' && Window.prototype) targets.push(Window.prototype);
+
+          targets.forEach(t => {
+            makeWritable(t, 'fetch');
+            makeWritable(t, 'Request');
+            makeWritable(t, 'Response');
+            makeWritable(t, 'Headers');
+          });
+
+          // Define global proxy for packages that use 'global' keyword
+          const globalTarget = {
+            Request: typeof window.Request !== 'undefined' ? window.Request : undefined,
+            fetch: typeof window.fetch !== 'undefined' ? window.fetch : undefined
+          };
+          const globalProxy = new Proxy(globalTarget, {
+            get(target, prop, receiver) {
+              if (prop in target) {
+                return target[prop];
+              }
+              const val = window[prop];
+              if (typeof val === 'function' && val.bind) {
+                return val.bind(window);
+              }
+              return val;
+            },
+            set(target, prop, value, receiver) {
+              target[prop] = value;
+              return true;
+            },
+            has(target, prop) {
+              return prop in target || prop in window;
+            }
+          });
+
+          window.global = globalProxy;
+          if (typeof globalThis !== 'undefined') {
+            globalThis.global = globalProxy;
+          }
+          if (typeof self !== 'undefined') {
+            self.global = globalProxy;
+          }
+        }
+      })();
+    </script>
+    <script type="module" crossorigin src="/assets/index-BJHkjtwx.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-kr-wT0HU.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
+
